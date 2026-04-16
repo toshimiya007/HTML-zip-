@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HTML→ZIP">
+<meta name="theme-color" content="#0e0e0e">
+<title>HTML → ZIP</title>
+
+<!-- PWA Manifest inline -->
+<script>
+(function(){
+  const svg192 = `<svg xmlns='http://www.w3.org/2000/svg' width='192' height='192'><rect width='192' height='192' fill='%230e0e0e'/><rect width='64' height='10' fill='%23d4ff00'/><text x='96' y='90' font-family='monospace' font-size='34' font-weight='bold' fill='%23d4ff00' text-anchor='middle'>HTML</text><text x='96' y='132' font-family='monospace' font-size='26' font-weight='bold' fill='white' text-anchor='middle'>→ ZIP</text></svg>`;
+  const svg512 = `<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512'><rect width='512' height='512' fill='%230e0e0e'/><rect width='170' height='22' fill='%23d4ff00'/><text x='256' y='236' font-family='monospace' font-size='90' font-weight='bold' fill='%23d4ff00' text-anchor='middle'>HTML</text><text x='256' y='338' font-family='monospace' font-size='72' font-weight='bold' fill='white' text-anchor='middle'>→ ZIP</text></svg>`;
+  const i192 = 'data:image/svg+xml,' + svg192;
+  const i512 = 'data:image/svg+xml,' + svg512;
+  const manifest = {
+    name:'HTML→ZIP 変換アプリ', short_name:'HTML→ZIP',
+    start_url:'./', display:'standalone',
+    background_color:'#0e0e0e', theme_color:'#0e0e0e',
+    icons:[
+      {src:i192,sizes:'192x192',type:'image/svg+xml',purpose:'any maskable'},
+      {src:i512,sizes:'512x512',type:'image/svg+xml',purpose:'any maskable'}
+    ]
+  };
+  const mUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'}));
+  document.write(`<link rel="manifest" href="${mUrl}"><link rel="apple-touch-icon" href="${i192}">`);
+})();
+</script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+:root{
+  --bg:#0e0e0e; --surface:#161616; --border:#2a2a2a;
+  --accent:#d4ff00; --red:#ff6b35; --text:#f0f0f0; --muted:#555;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+
+body{
+  background:var(--bg); color:var(--text); font-family:'Syne',sans-serif;
+  min-height:100dvh; display:flex; flex-direction:column;
+  padding: env(safe-area-inset-top,16px) env(safe-area-inset-right,16px) env(safe-area-inset-bottom,16px) env(safe-area-inset-left,16px);
+  padding-top: max(env(safe-area-inset-top,0px), 16px);
+  padding-bottom: max(env(safe-area-inset-bottom,0px), 16px);
+  gap:1rem;
+}
+
+/* Header */
+header{display:flex;align-items:center;justify-content:space-between;padding:.2rem 0;}
+.logo{font-size:1.4rem;font-weight:800;letter-spacing:-.02em;}
+.logo span{color:var(--accent);}
+.ios-hint{font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);text-align:right;line-height:1.5;display:none;}
+.ios-hint.on{display:block;}
+
+/* Install banner */
+.install-bar{
+  display:none;align-items:center;gap:.8rem;
+  padding:.85rem 1rem;
+  background:rgba(212,255,0,.07);border:1px solid rgba(212,255,0,.25);border-radius:4px;
+}
+.install-bar.on{display:flex;}
+.install-bar p{flex:1;font-family:'Space Mono',monospace;font-size:.62rem;color:var(--accent);line-height:1.6;}
+.btn-install{
+  background:var(--accent);color:#000;border:none;border-radius:3px;
+  font-family:'Syne',sans-serif;font-size:.78rem;font-weight:800;
+  padding:.5rem .9rem;cursor:pointer;white-space:nowrap;
+}
+
+/* Card */
+.card{
+  background:var(--surface);border:1px solid var(--border);border-radius:6px;
+  padding:1.4rem;flex:1;display:flex;flex-direction:column;gap:1rem;
+  position:relative;overflow:hidden;
+}
+.card::before{content:'';position:absolute;top:0;left:0;width:56px;height:3px;background:var(--accent);}
+
+/* Drop zone */
+.drop-zone{
+  border:2px dashed var(--border);border-radius:4px;
+  padding:1.8rem 1rem;text-align:center;cursor:pointer;
+  transition:all .18s;position:relative;user-select:none;
+}
+.drop-zone.over,.drop-zone:active{border-color:var(--accent);background:rgba(212,255,0,.04);}
+input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.drop-icon{font-size:2rem;display:block;margin-bottom:.6rem;transition:transform .15s;}
+.drop-zone:active .drop-icon{transform:scale(.92);}
+.drop-text{font-size:.95rem;font-weight:700;margin-bottom:.3rem;}
+.drop-sub{font-family:'Space Mono',monospace;font-size:.62rem;color:var(--muted);}
+
+/* File list */
+.file-list{display:flex;flex-direction:column;gap:.4rem;max-height:36vh;overflow-y:auto;overscroll-behavior:contain;}
+.file-list:empty{display:none;}
+.file-list::-webkit-scrollbar{width:3px;}
+.file-list::-webkit-scrollbar-thumb{background:var(--accent);}
+
+.file-item{
+  display:flex;align-items:center;gap:.65rem;
+  padding:.6rem .85rem;background:var(--bg);
+  border:1px solid var(--border);border-radius:3px;
+  animation:si .16s ease;
+}
+@keyframes si{from{opacity:0;transform:translateX(-5px)}to{opacity:1;transform:none}}
+.fi-icon{color:var(--accent);font-size:.9rem;flex-shrink:0;}
+.fi-name{flex:1;font-family:'Space Mono',monospace;font-size:.66rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fi-size{font-family:'Space Mono',monospace;font-size:.58rem;color:var(--muted);flex-shrink:0;}
+.fi-rm{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.95rem;padding:.15rem .3rem;border-radius:2px;transition:color .15s;flex-shrink:0;}
+.fi-rm:active{color:var(--red);}
+
+/* Input row */
+.input-row{display:flex;gap:.45rem;align-items:center;}
+.input-label{font-family:'Space Mono',monospace;font-size:.62rem;color:var(--muted);white-space:nowrap;}
+input[type=text]{
+  flex:1;background:var(--bg);border:1px solid var(--border);border-radius:3px;
+  color:var(--text);font-family:'Space Mono',monospace;font-size:.78rem;
+  padding:.7rem .85rem;outline:none;transition:border-color .18s;-webkit-appearance:none;
+}
+input[type=text]:focus{border-color:var(--accent);}
+.ext{
+  font-family:'Space Mono',monospace;font-size:.7rem;color:var(--accent);
+  background:rgba(212,255,0,.08);border:1px solid rgba(212,255,0,.2);
+  padding:.7rem .7rem;border-radius:3px;white-space:nowrap;
+}
+
+/* Buttons */
+.btn-row{display:flex;gap:.55rem;}
+.btn-go{
+  flex:1;background:var(--accent);color:#000;border:none;border-radius:3px;
+  font-family:'Syne',sans-serif;font-size:.95rem;font-weight:800;
+  padding:1rem;cursor:pointer;transition:opacity .15s,transform .1s;min-height:52px;
+}
+.btn-go:active:not(:disabled){opacity:.82;transform:scale(.98);}
+.btn-go:disabled{background:var(--border);color:var(--muted);cursor:not-allowed;}
+.btn-clr{
+  background:none;border:1px solid var(--border);border-radius:3px;
+  color:var(--muted);font-family:'Space Mono',monospace;font-size:.68rem;
+  padding:1rem .9rem;cursor:pointer;transition:all .15s;min-height:52px;
+}
+.btn-clr:active{border-color:var(--red);color:var(--red);}
+
+/* Status */
+.status{
+  font-family:'Space Mono',monospace;font-size:.68rem;
+  display:none;align-items:center;gap:.5rem;
+  padding:.65rem .85rem;border-radius:3px;
+  background:rgba(255,255,255,.03);border:1px solid var(--border);
+}
+.status.on{display:flex;}
+.status.ok{color:var(--accent);border-color:rgba(212,255,0,.2);}
+.status.err{color:var(--red);border-color:rgba(255,107,53,.2);}
+.sdot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0;animation:bl 1.2s ease infinite;}
+.status.ok .sdot,.status.err .sdot{animation:none;}
+@keyframes bl{0%,100%{opacity:1}50%{opacity:.2}}
+
+footer{
+  font-family:'Space Mono',monospace;font-size:.55rem;
+  color:var(--muted);text-align:center;letter-spacing:.1em;
+  padding-top:.2rem;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">HTML<span>→ZIP</span></div>
+  <div class="ios-hint" id="iosHint">Safari の 共有ボタン →<br>「ホーム画面に追加」でアプリ化</div>
+</header>
+
+<div class="install-bar" id="installBar">
+  <p>📲 ホーム画面に追加してアプリとして使えます</p>
+  <button class="btn-install" id="installBtn">追加する</button>
+</div>
+
+<div class="card">
+  <div class="drop-zone" id="dz">
+    <input type="file" id="fi" accept=".html,.htm" multiple>
+    <span class="drop-icon" id="dzIcon">📄</span>
+    <div class="drop-text" id="dzText">タップしてHTMLを選択</div>
+    <div class="drop-sub">複数ファイル対応 · ドラッグ＆ドロップも可</div>
+  </div>
+
+  <div class="file-list" id="fl"></div>
+
+  <div class="input-row">
+    <span class="input-label">ZIP名</span>
+    <input type="text" id="zn" value="files" placeholder="ファイル名">
+    <span class="ext">.zip</span>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn-go" id="goBtn" disabled onclick="convert()">⬇ ZIPに変換</button>
+    <button class="btn-clr" onclick="clearAll()">クリア</button>
+  </div>
+
+  <div class="status" id="st"><span class="sdot"></span><span id="stTxt"></span></div>
+</div>
+
+<footer>ALL PROCESSING IN BROWSER · NO UPLOAD · WORKS OFFLINE</footer>
+
+<script>
+// Service Worker for offline
+if('serviceWorker' in navigator){
+  const sw=`const C='hz-v1';self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.add(self.location.pathname)).then(()=>self.skipWaiting()));});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));});`;
+  navigator.serviceWorker.register(URL.createObjectURL(new Blob([sw],{type:'text/javascript'}))).catch(()=>{});
+}
+
+// Install prompt (Android)
+let dp=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault(); dp=e;
+  document.getElementById('installBar').classList.add('on');
+});
+document.getElementById('installBtn').addEventListener('click',async()=>{
+  if(!dp) return;
+  dp.prompt();
+  const r=await dp.userChoice;
+  if(r.outcome==='accepted') document.getElementById('installBar').classList.remove('on');
+  dp=null;
+});
+window.addEventListener('appinstalled',()=>document.getElementById('installBar').classList.remove('on'));
+
+// iOS hint
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!navigator.standalone){
+  document.getElementById('iosHint').classList.add('on');
+}
+
+// Core
+let files=[];
+const dz=document.getElementById('dz');
+const fi=document.getElementById('fi');
+const fl=document.getElementById('fl');
+const goBtn=document.getElementById('goBtn');
+const st=document.getElementById('st');
+const stTxt=document.getElementById('stTxt');
+const dzIcon=document.getElementById('dzIcon');
+const dzText=document.getElementById('dzText');
+
+fi.addEventListener('change',e=>{add([...e.target.files]);fi.value='';});
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+dz.addEventListener('drop',e=>{
+  e.preventDefault();dz.classList.remove('over');
+  add([...e.dataTransfer.files].filter(f=>/\.html?$/i.test(f.name)));
+});
+
+function add(nf){
+  nf.forEach(f=>{if(!files.find(x=>x.name===f.name))files.push(f);});
+  render();hideSt();
+}
+function fmtSize(s){return s<1024?s+' B':s<1048576?(s/1024).toFixed(1)+' KB':(s/1048576).toFixed(1)+' MB';}
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function render(){
+  fl.innerHTML='';
+  files.forEach((f,i)=>{
+    const d=document.createElement('div');
+    d.className='file-item';
+    d.innerHTML=`<span class="fi-icon">📄</span><span class="fi-name">${esc(f.name)}</span><span class="fi-size">${fmtSize(f.size)}</span><button class="fi-rm" onclick="rm(${i})">✕</button>`;
+    fl.appendChild(d);
+  });
+  goBtn.disabled=files.length===0;
+  dzIcon.textContent=files.length>0?'➕':'📄';
+  dzText.textContent=files.length>0?`${files.length}件選択済み — タップしてさらに追加`:'タップしてHTMLを選択';
+}
+
+function rm(i){files.splice(i,1);render();hideSt();}
+function clearAll(){files=[];fi.value='';render();hideSt();}
+
+async function convert(){
+  if(!files.length) return;
+  goBtn.disabled=true;
+  showSt('変換中...','');
+  try{
+    const zip=new JSZip();
+    for(const f of files) zip.file(f.name,await f.arrayBuffer());
+    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+    const name=(document.getElementById('zn').value.trim()||'files')+'.zip';
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=name;a.click();
+    URL.revokeObjectURL(a.href);
+    showSt(`✓ ${name}（${fmtSize(blob.size)}）をダウンロードしました`,'ok');
+  }catch(e){showSt('エラー: '+e.message,'err');}
+  goBtn.disabled=files.length===0;
+}
+
+function showSt(msg,type){st.className='status on '+type;stTxt.textContent=msg;}
+function hideSt(){st.className='status';}
+</script>
+</body>
+</html>
